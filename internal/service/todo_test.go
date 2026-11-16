@@ -15,7 +15,7 @@ import (
 
 type mockTodoRepository struct {
 	deleteFunc          func(ctx context.Context, todoID, userID int) error
-	getAllFunc          func(ctx context.Context, userID int) ([]models.TodoItem, error)
+	getAllFunc          func(ctx context.Context, userID, limit, offset int) ([]models.TodoItem, int, error)
 	createFunc          func(ctx context.Context, userID int, title string) (int, error)
 	toggleCompletedFunc func(ctx context.Context, todoID, userID int) error
 	updateTodoTitleFunc func(ctx context.Context, todoID, userID int, todoTitle string) error
@@ -25,8 +25,8 @@ func (m *mockTodoRepository) DeleteTodo(ctx context.Context, todoID, userID int)
 	return m.deleteFunc(ctx, todoID, userID)
 }
 
-func (m *mockTodoRepository) GetAll(ctx context.Context, userID int) ([]models.TodoItem, error) {
-	return m.getAllFunc(ctx, userID)
+func (m *mockTodoRepository) GetAll(ctx context.Context, userID, limit, offset int) ([]models.TodoItem, int, error) {
+	return m.getAllFunc(ctx, userID, limit, offset)
 }
 
 func (m *mockTodoRepository) Create(ctx context.Context, userID int, title string) (int, error) {
@@ -98,8 +98,11 @@ func TestTodoService_GetAllTodos(t *testing.T) {
 	type testCase struct {
 		name           string
 		userID         int
+		limit          int
+		page           int
 		mockBehavior   func(t *testing.T, m *mockTodoRepository)
 		expectedResult []models.TodoItem
+		expectedMeta   models.PaginationMeta
 		expectedErr    error
 	}
 
@@ -107,37 +110,55 @@ func TestTodoService_GetAllTodos(t *testing.T) {
 		{
 			name:   "Success: multiple todos found",
 			userID: 1,
+			limit:  10,
+			page:   2,
 			mockBehavior: func(t *testing.T, m *mockTodoRepository) {
-				m.getAllFunc = func(ctx context.Context, userID int) ([]models.TodoItem, error) {
+				m.getAllFunc = func(ctx context.Context, userID, limit, offset int) ([]models.TodoItem, int, error) {
 					return []models.TodoItem{
 						{ID: 1, Title: "Купить молоко", UserID: 1},
 						{ID: 2, Title: "Выучить Go", UserID: 1},
-					}, nil
+					}, 23, nil
 				}
 			},
 			expectedResult: []models.TodoItem{
 				{ID: 1, Title: "Купить молоко", UserID: 1},
 				{ID: 2, Title: "Выучить Go", UserID: 1},
 			},
+			expectedMeta: models.PaginationMeta{
+				Page:       2,
+				Limit:      10,
+				Total:      23,
+				TotalPages: 3,
+			},
 			expectedErr: nil,
 		},
 		{
 			name:   "Success: no todos found (empty list)",
 			userID: 1,
+			page:   1,
+			limit:  10,
 			mockBehavior: func(t *testing.T, m *mockTodoRepository) {
-				m.getAllFunc = func(ctx context.Context, userID int) ([]models.TodoItem, error) {
-					return []models.TodoItem{}, nil
+				m.getAllFunc = func(ctx context.Context, userID, limit, offset int) ([]models.TodoItem, int, error) {
+					return []models.TodoItem{}, 0, nil
 				}
 			},
 			expectedResult: []models.TodoItem{},
-			expectedErr:    nil,
+			expectedMeta: models.PaginationMeta{
+				Page:       1,
+				Limit:      10,
+				Total:      0,
+				TotalPages: 0,
+			},
+			expectedErr: nil,
 		},
 		{
 			name:   "Repository Fail: Internal DB Error",
 			userID: 1,
+			page:   1,
+			limit:  10,
 			mockBehavior: func(t *testing.T, m *mockTodoRepository) {
-				m.getAllFunc = func(ctx context.Context, userID int) ([]models.TodoItem, error) {
-					return nil, models.ErrInternal
+				m.getAllFunc = func(ctx context.Context, userID, limit, offset int) ([]models.TodoItem, int, error) {
+					return nil, 0, models.ErrInternal
 				}
 			},
 			expectedResult: nil,
@@ -151,10 +172,16 @@ func TestTodoService_GetAllTodos(t *testing.T) {
 			tc.mockBehavior(t, mockRepo)
 
 			service := service.NewTodoService(mockRepo)
-			result, err := service.GetAllTodos(context.Background(), tc.userID)
+			result, meta, err := service.GetAllTodos(context.Background(), tc.userID, models.PaginationParams{Page: tc.page, Limit: tc.limit})
 
-			assert.ErrorIs(t, err, tc.expectedErr)
+			if tc.expectedErr != nil {
+				assert.ErrorIs(t, err, tc.expectedErr)
+			} else {
+				assert.NoError(t, err)
+			}
+
 			assert.Equal(t, tc.expectedResult, result)
+			assert.Equal(t, tc.expectedMeta, meta)
 		})
 	}
 }
