@@ -2,13 +2,16 @@ package service_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"todo-api/internal/models"
 	"todo-api/internal/pkg/apperrors"
 	"todo-api/internal/pkg/hash"
+	"todo-api/internal/pkg/jwt"
 	"todo-api/internal/service"
 
 	"github.com/stretchr/testify/assert"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type mockUserRepository struct {
@@ -26,12 +29,12 @@ func (m *mockUserRepository) GetByEmail(ctx context.Context, email string) (mode
 
 func TestAuthService_SignUp(t *testing.T) {
 	type testCase struct {
-		name          string
-		email         string
-		password      string
-		mockBehavior  func(m *mockUserRepository)
-		expectedID    int
-		expectedError error
+		name         string
+		email        string
+		password     string
+		mockBehavior func(m *mockUserRepository)
+		expectedID   int
+		expectedErr  error
 	}
 
 	tests := []testCase{
@@ -46,8 +49,8 @@ func TestAuthService_SignUp(t *testing.T) {
 					return 1, nil
 				}
 			},
-			expectedID:    1,
-			expectedError: nil,
+			expectedID:  1,
+			expectedErr: nil,
 		},
 		{
 			name:     "Email already exists",
@@ -58,8 +61,8 @@ func TestAuthService_SignUp(t *testing.T) {
 					return 0, models.ErrEmailAlreadyExists
 				}
 			},
-			expectedID:    0,
-			expectedError: apperrors.NewBadRequestError("email is already taken"),
+			expectedID:  0,
+			expectedErr: apperrors.NewBadRequestError("email is already taken"),
 		},
 		{
 			name:     "Internal repository error",
@@ -70,8 +73,16 @@ func TestAuthService_SignUp(t *testing.T) {
 					return 0, models.ErrInternal
 				}
 			},
-			expectedID:    0,
-			expectedError: models.ErrInternal,
+			expectedID:  0,
+			expectedErr: models.ErrInternal,
+		},
+		{
+			name:         "Password hashing error",
+			email:        "test@example.com",
+			password:     strings.Repeat("a", 73),
+			mockBehavior: func(m *mockUserRepository) {},
+			expectedID:   0,
+			expectedErr:  bcrypt.ErrPasswordTooLong,
 		},
 	}
 
@@ -80,11 +91,19 @@ func TestAuthService_SignUp(t *testing.T) {
 			mockRepo := &mockUserRepository{}
 			tc.mockBehavior(mockRepo)
 
-			authService := service.NewAuthService(mockRepo)
+			authService := service.NewAuthService(mockRepo, &jwt.JWTManager{})
 
 			id, err := authService.SignUp(context.Background(), tc.email, tc.password)
 
-			assert.Equal(t, tc.expectedError, err)
+			if tc.expectedErr != nil {
+				if tc.name == "Email already exists" {
+					assert.EqualError(t, err, tc.expectedErr.Error())
+				} else {
+					assert.ErrorIs(t, err, tc.expectedErr)
+				}
+			} else {
+				assert.NoError(t, err)
+			}
 			assert.Equal(t, tc.expectedID, id)
 		})
 	}
@@ -169,7 +188,7 @@ func TestAuthService_SignIn(t *testing.T) {
 			mockRepo := &mockUserRepository{}
 			tc.mockBehavior(mockRepo)
 
-			authService := service.NewAuthService(mockRepo)
+			authService := service.NewAuthService(mockRepo, &jwt.JWTManager{})
 
 			token, err := authService.SignIn(context.Background(), tc.email, tc.password)
 

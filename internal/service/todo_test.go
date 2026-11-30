@@ -17,7 +17,7 @@ type mockTodoRepository struct {
 	deleteFunc          func(ctx context.Context, todoID, userID int) error
 	getAllFunc          func(ctx context.Context, userID, limit, offset int) ([]models.TodoItem, int, error)
 	createFunc          func(ctx context.Context, userID int, title string) (int, error)
-	toggleCompletedFunc func(ctx context.Context, todoID, userID int) error
+	toggleDoneFunc      func(ctx context.Context, todoID, userID int) error
 	updateTodoTitleFunc func(ctx context.Context, todoID, userID int, todoTitle string) error
 }
 
@@ -33,8 +33,8 @@ func (m *mockTodoRepository) Create(ctx context.Context, userID int, title strin
 	return m.createFunc(ctx, userID, title)
 }
 
-func (m *mockTodoRepository) ToggleCompleted(ctx context.Context, todoID, userID int) error {
-	return m.toggleCompletedFunc(ctx, todoID, userID)
+func (m *mockTodoRepository) ToggleDone(ctx context.Context, todoID, userID int) error {
+	return m.toggleDoneFunc(ctx, todoID, userID)
 }
 
 func (m *mockTodoRepository) UpdateTodoTitle(ctx context.Context, todoID, userID int, todoTitle string) error {
@@ -88,7 +88,11 @@ func TestTodoService_CreateTodo(t *testing.T) {
 			service := service.NewTodoService(mockRepo)
 			id, err := service.CreateTodo(context.Background(), tc.userID, tc.title)
 
-			assert.ErrorIs(t, err, tc.expectedErr)
+			if tc.expectedErr != nil {
+				assert.ErrorIs(t, err, tc.expectedErr)
+			} else {
+				assert.NoError(t, err)
+			}
 			assert.Equal(t, tc.expectedID, id)
 		})
 	}
@@ -114,6 +118,9 @@ func TestTodoService_GetAllTodos(t *testing.T) {
 			page:   2,
 			mockBehavior: func(t *testing.T, m *mockTodoRepository) {
 				m.getAllFunc = func(ctx context.Context, userID, limit, offset int) ([]models.TodoItem, int, error) {
+					assert.Equal(t, 10, limit)
+					assert.Equal(t, 1, userID)
+					assert.Equal(t, 10, offset)
 					return []models.TodoItem{
 						{ID: 1, Title: "Купить молоко", UserID: 1},
 						{ID: 2, Title: "Выучить Go", UserID: 1},
@@ -179,7 +186,6 @@ func TestTodoService_GetAllTodos(t *testing.T) {
 			} else {
 				assert.NoError(t, err)
 			}
-
 			assert.Equal(t, tc.expectedResult, result)
 			assert.Equal(t, tc.expectedMeta, meta)
 		})
@@ -253,7 +259,7 @@ func TestTodoService_DeleteTodo(t *testing.T) {
 	}
 }
 
-func TestTodoService_ToggleCompleted(t *testing.T) {
+func TestTodoService_ToggleDone(t *testing.T) {
 	type testCase struct {
 		name         string
 		todoID       int
@@ -268,7 +274,7 @@ func TestTodoService_ToggleCompleted(t *testing.T) {
 			todoID: 5,
 			userID: 1,
 			mockBehavior: func(t *testing.T, m *mockTodoRepository) {
-				m.toggleCompletedFunc = func(ctx context.Context, todoID, userID int) error {
+				m.toggleDoneFunc = func(ctx context.Context, todoID, userID int) error {
 					assert.Equal(t, 5, todoID)
 					assert.Equal(t, 1, userID)
 					return nil
@@ -283,7 +289,7 @@ func TestTodoService_ToggleCompleted(t *testing.T) {
 			todoID: 999,
 			userID: 1,
 			mockBehavior: func(t *testing.T, m *mockTodoRepository) {
-				m.toggleCompletedFunc = func(ctx context.Context, todoID, userID int) error {
+				m.toggleDoneFunc = func(ctx context.Context, todoID, userID int) error {
 					return models.ErrTodoNotFound
 				}
 			},
@@ -301,7 +307,7 @@ func TestTodoService_ToggleCompleted(t *testing.T) {
 			tc.mockBehavior(t, mockRepo)
 
 			service := service.NewTodoService(mockRepo)
-			err := service.ToggleCompleted(context.Background(), tc.todoID, tc.userID)
+			err := service.ToggleDone(context.Background(), tc.todoID, tc.userID)
 
 			tc.checkErrFunc(t, err)
 		})

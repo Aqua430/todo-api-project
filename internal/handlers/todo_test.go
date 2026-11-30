@@ -18,9 +18,9 @@ import (
 
 type mockTodoService struct {
 	createTodoFunc      func(ctx context.Context, userID int, title string) (int, error)
-	getAllTodosFunc     func(ctx context.Context, userID int) ([]models.TodoItem, error)
+	getAllTodosFunc     func(ctx context.Context, userID int, pgnParams models.PaginationParams) ([]models.TodoItem, models.PaginationMeta, error)
 	deleteTodoFunc      func(ctx context.Context, todoID, userID int) error
-	toggleCompletedFunc func(ctx context.Context, todoID, userID int) error
+	toggleDoneFunc      func(ctx context.Context, todoID, userID int) error
 	updateTodoTitleFunc func(ctx context.Context, todoID, userID int, todoTitle string) error
 }
 
@@ -28,16 +28,16 @@ func (m *mockTodoService) CreateTodo(ctx context.Context, userID int, title stri
 	return m.createTodoFunc(ctx, userID, title)
 }
 
-func (m *mockTodoService) GetAllTodos(ctx context.Context, userID int) ([]models.TodoItem, error) {
-	return m.getAllTodosFunc(ctx, userID)
+func (m *mockTodoService) GetAllTodos(ctx context.Context, userID int, pgnParams models.PaginationParams) ([]models.TodoItem, models.PaginationMeta, error) {
+	return m.getAllTodosFunc(ctx, userID, pgnParams)
 }
 
 func (m *mockTodoService) DeleteTodo(ctx context.Context, todoID, userID int) error {
 	return m.deleteTodoFunc(ctx, todoID, userID)
 }
 
-func (m *mockTodoService) ToggleCompleted(ctx context.Context, todoID, userID int) error {
-	return m.toggleCompletedFunc(ctx, todoID, userID)
+func (m *mockTodoService) ToggleDone(ctx context.Context, todoID, userID int) error {
+	return m.toggleDoneFunc(ctx, todoID, userID)
 }
 
 func (m *mockTodoService) UpdateTodoTitle(ctx context.Context, todoID, userID int, todoTitle string) error {
@@ -153,17 +153,18 @@ func TestTodoHandler_GetAllTodos(t *testing.T) {
 				c.Set("userID", 1)
 			},
 			mockBehavior: func(t *testing.T, m *mockTodoService) {
-				m.getAllTodosFunc = func(ctx context.Context, userID int) ([]models.TodoItem, error) {
+				m.getAllTodosFunc = func(ctx context.Context, userID int, pgnParams models.PaginationParams) ([]models.TodoItem, models.PaginationMeta,
+					error) {
 					assert.Equal(t, 1, userID)
 					return []models.TodoItem{
 						{
 							ID:        1,
 							UserID:    1,
 							Title:     "Купить хлеб",
-							Completed: false,
+							Done:      false,
 							CreatedAt: fixedTime,
 						},
-					}, nil
+					}, models.PaginationMeta{}, nil
 				}
 			},
 			expectedStatus: http.StatusOK,
@@ -182,8 +183,8 @@ func TestTodoHandler_GetAllTodos(t *testing.T) {
 				c.Set("userID", 1)
 			},
 			mockBehavior: func(t *testing.T, m *mockTodoService) {
-				m.getAllTodosFunc = func(ctx context.Context, userID int) ([]models.TodoItem, error) {
-					return nil, models.ErrInternal
+				m.getAllTodosFunc = func(ctx context.Context, userID int, pgnParams models.PaginationParams) ([]models.TodoItem, models.PaginationMeta, error) {
+					return nil, models.PaginationMeta{}, models.ErrInternal
 				}
 			},
 			expectedStatus: http.StatusInternalServerError,
@@ -327,7 +328,7 @@ func TestTodoHandler_ToggleCompleted(t *testing.T) {
 				c.Params = []gin.Param{{Key: "id", Value: "42"}}
 			},
 			mockBehavior: func(t *testing.T, m *mockTodoService) {
-				m.toggleCompletedFunc = func(ctx context.Context, todoID, userID int) error {
+				m.toggleDoneFunc = func(ctx context.Context, todoID, userID int) error {
 					assert.Equal(t, 1, userID)
 					assert.Equal(t, 42, todoID)
 					return nil
@@ -343,7 +344,7 @@ func TestTodoHandler_ToggleCompleted(t *testing.T) {
 				c.Params = []gin.Param{{Key: "id", Value: "42"}}
 			},
 			mockBehavior: func(t *testing.T, m *mockTodoService) {
-				m.toggleCompletedFunc = func(ctx context.Context, todoID, userID int) error {
+				m.toggleDoneFunc = func(ctx context.Context, todoID, userID int) error {
 					return apperrors.NewNotFoundError("task is not found or does not belongs to you")
 				}
 			},
@@ -369,7 +370,7 @@ func TestTodoHandler_ToggleCompleted(t *testing.T) {
 			req := httptest.NewRequest("PATCH", "/api/v1/todos/42", nil)
 			c.Request = req
 
-			handler.ToggleCompleted(c)
+			handler.ToggleDone(c)
 
 			assert.Equal(t, tc.expectedStatus, w.Code)
 			if tc.expectedBody == "" {
