@@ -141,6 +141,7 @@ func TestTodoHandler_GetAllTodos(t *testing.T) {
 	type testCase struct {
 		name           string
 		setupContext   func(c *gin.Context)
+		requestURL     string
 		mockBehavior   func(t *testing.T, m *mockTodoService)
 		expectedStatus int
 		expectedBody   string
@@ -152,10 +153,15 @@ func TestTodoHandler_GetAllTodos(t *testing.T) {
 			setupContext: func(c *gin.Context) {
 				c.Set("userID", 1)
 			},
+			requestURL: "/api/v1/todos",
 			mockBehavior: func(t *testing.T, m *mockTodoService) {
 				m.getAllTodosFunc = func(ctx context.Context, userID int, pgnParams models.PaginationParams) ([]models.TodoItem, models.PaginationMeta,
 					error) {
 					assert.Equal(t, 1, userID)
+					assert.Equal(t, models.PaginationParams{
+						Page:  1,
+						Limit: 20,
+					}, pgnParams)
 					return []models.TodoItem{
 						{
 							ID:        1,
@@ -164,15 +170,56 @@ func TestTodoHandler_GetAllTodos(t *testing.T) {
 							Done:      false,
 							CreatedAt: fixedTime,
 						},
-					}, models.PaginationMeta{}, nil
+					}, models.PaginationMeta{Page: 1, Limit: 20, Total: 1, TotalPages: 1}, nil
 				}
 			},
 			expectedStatus: http.StatusOK,
-			expectedBody:   `[{"id":1,"user_id":1,"title":"Купить хлеб","completed":false,"created_at":"2026-01-01T00:00:00Z"}]`,
+			expectedBody: `{
+    			"data": [
+        			{
+            			"id": 1,
+            			"user_id": 1,
+            			"title": "Купить хлеб",
+            			"done": false,
+            			"created_at": "2026-01-01T00:00:00Z"
+        			}
+    			],
+    			"meta": {
+        			"page": 1,
+        			"limit": 20,
+        			"total": 1,
+        			"total_pages": 1
+    			}
+			}`,
+		},
+		{
+			name: "Custom pagination parameters",
+			setupContext: func(c *gin.Context) {
+				c.Set("userID", 1)
+			},
+			requestURL: "/api/v1/todos?page=2&limit=10",
+			mockBehavior: func(t *testing.T, m *mockTodoService) {
+				m.getAllTodosFunc = func(ctx context.Context, userID int, pgnParams models.PaginationParams) ([]models.TodoItem, models.PaginationMeta, error) {
+					assert.Equal(t, 2, pgnParams.Page)
+					assert.Equal(t, 10, pgnParams.Limit)
+					return []models.TodoItem{}, models.PaginationMeta{Page: 2, Limit: 10, Total: 1, TotalPages: 1}, nil
+				}
+			},
+			expectedStatus: http.StatusOK,
+			expectedBody: `{
+				"data": [],
+				"meta": {
+        			"page": 2,
+        			"limit": 10,
+        			"total": 1,
+        			"total_pages": 1
+				}
+    		}`,
 		},
 		{
 			name:           "Context error",
 			setupContext:   func(c *gin.Context) {},
+			requestURL:     "/api/v1/todos",
 			mockBehavior:   func(t *testing.T, m *mockTodoService) {},
 			expectedStatus: http.StatusInternalServerError,
 			expectedBody:   `{"error": "internal server error"}`,
@@ -182,6 +229,7 @@ func TestTodoHandler_GetAllTodos(t *testing.T) {
 			setupContext: func(c *gin.Context) {
 				c.Set("userID", 1)
 			},
+			requestURL: "/api/v1/todos",
 			mockBehavior: func(t *testing.T, m *mockTodoService) {
 				m.getAllTodosFunc = func(ctx context.Context, userID int, pgnParams models.PaginationParams) ([]models.TodoItem, models.PaginationMeta, error) {
 					return nil, models.PaginationMeta{}, models.ErrInternal
@@ -206,7 +254,7 @@ func TestTodoHandler_GetAllTodos(t *testing.T) {
 				tc.setupContext(c)
 			}
 
-			req := httptest.NewRequest("GET", "/api/v1/todos", nil)
+			req := httptest.NewRequest("GET", tc.requestURL, nil)
 			c.Request = req
 
 			handler.GetAllTodos(c)
