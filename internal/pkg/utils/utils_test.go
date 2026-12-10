@@ -276,7 +276,7 @@ type bindTestPayload struct {
 	Email string `json:"email" binding:"required,email"`
 }
 
-func TestMustBind(t *testing.T) {
+func TestMustBindJSON(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	tests := []struct {
@@ -321,6 +321,69 @@ func TestMustBind(t *testing.T) {
 			}
 
 			if !tt.expectedResult && w.Code != tt.expectedStatus {
+				t.Errorf("got status = %d, want %d", w.Code, tt.expectedStatus)
+			}
+		})
+	}
+}
+
+type queryTestPayload struct {
+	Email string `form:"email" binding:"required,email"`
+}
+
+type queryIntPayload struct {
+	Age int `form:"age"`
+}
+
+func TestMustBindQuery(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	tests := []struct {
+		name           string
+		query          string
+		expectedResult bool
+		expectedStatus int
+	}{
+		{
+			name:           "Correct email",
+			query:          "email=test@example.com",
+			expectedResult: true,
+			expectedStatus: http.StatusOK,
+		},
+		{
+			name:           "Missing required email",
+			expectedResult: false,
+			expectedStatus: http.StatusUnprocessableEntity,
+		},
+		{
+			name:           "Incorrect email",
+			query:          "email=not-an-email",
+			expectedResult: false,
+			expectedStatus: http.StatusUnprocessableEntity,
+		},
+		{
+			name:           "InvalidType",
+			query:          "age=abc",
+			expectedResult: false,
+			expectedStatus: http.StatusUnprocessableEntity,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+
+			c.Request = httptest.NewRequest(http.MethodGet, "/test?"+tt.query, nil)
+
+			var payload queryTestPayload
+			result := utils.MustBindQuery(c, &payload)
+
+			if result != tt.expectedResult {
+				t.Errorf("got result = %v, want %v", result, tt.expectedResult)
+			}
+
+			if w.Code != tt.expectedStatus {
 				t.Errorf("got status = %d, want %d", w.Code, tt.expectedStatus)
 			}
 		})
