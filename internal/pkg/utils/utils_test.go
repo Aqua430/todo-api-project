@@ -137,6 +137,11 @@ type sampleStruct struct {
 	Age      int    `validate:"max=10"`
 }
 
+type limitsStruct struct {
+	MaxAge int `validate:"lte=100"`
+	MinAge int `validate:"gte=18"`
+}
+
 func TestFormatValidationErrors(t *testing.T) {
 	validate := validator.New()
 
@@ -144,6 +149,16 @@ func TestFormatValidationErrors(t *testing.T) {
 		Email:    "invalid-email",
 		Password: "123",
 		Age:      20,
+	})
+
+	validationErr2 := validate.Struct(sampleStruct{
+		Password: "123456",
+		Age:      10,
+	})
+
+	limitValdiationErr := validate.Struct(limitsStruct{
+		MaxAge: 101,
+		MinAge: 17,
 	})
 
 	tests := []struct {
@@ -168,6 +183,21 @@ func TestFormatValidationErrors(t *testing.T) {
 				"email":    "is invalid",
 				"password": "must be at least 6 characters long",
 				"age":      "invalid value",
+			},
+		},
+		{
+			name: "Validation error: missing required email",
+			err:  validationErr2,
+			expected: map[string]string{
+				"email": "is required",
+			},
+		},
+		{
+			name: "Validation error: exceeding limits",
+			err:  limitValdiationErr,
+			expected: map[string]string{
+				"maxage": "must be less than or equal to 100",
+				"minage": "must be greater than or equal to 18",
 			},
 		},
 	}
@@ -331,10 +361,6 @@ type queryTestPayload struct {
 	Email string `form:"email" binding:"required,email"`
 }
 
-type queryIntPayload struct {
-	Age int `form:"age"`
-}
-
 func TestMustBindQuery(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -361,12 +387,6 @@ func TestMustBindQuery(t *testing.T) {
 			expectedResult: false,
 			expectedStatus: http.StatusUnprocessableEntity,
 		},
-		{
-			name:           "InvalidType",
-			query:          "age=abc",
-			expectedResult: false,
-			expectedStatus: http.StatusUnprocessableEntity,
-		},
 	}
 
 	for _, tt := range tests {
@@ -387,5 +407,29 @@ func TestMustBindQuery(t *testing.T) {
 				t.Errorf("got status = %d, want %d", w.Code, tt.expectedStatus)
 			}
 		})
+	}
+}
+
+type queryIntPayload struct {
+	Age int `form:"age"`
+}
+
+func TestMustBindQuery_InvalidType(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+
+	c.Request = httptest.NewRequest(http.MethodGet, "/test?age=abc", nil)
+
+	var payload queryIntPayload
+	result := utils.MustBindQuery(c, &payload)
+
+	if result {
+		t.Error("expected result to be false")
+	}
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("got status = %d, want %d", w.Code, http.StatusBadRequest)
 	}
 }
