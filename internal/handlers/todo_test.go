@@ -238,6 +238,21 @@ func TestTodoHandler_GetAllTodos(t *testing.T) {
 			expectedStatus: http.StatusInternalServerError,
 			expectedBody:   `{"error": "internal server error"}`,
 		},
+		{
+			name: "Invalid pagination parameters",
+			setupContext: func(c *gin.Context) {
+				c.Set("userID", 1)
+			},
+			requestURL:     "/api/v1/todos?page=0",
+			mockBehavior:   func(t *testing.T, m *mockTodoService) {},
+			expectedStatus: http.StatusUnprocessableEntity,
+			expectedBody: `{
+  				"error": "validation error",
+  				"fields": {
+    				"page": "must be greater than or equal to 1"
+  					}
+				}`,
+		},
 	}
 
 	for _, tc := range tests {
