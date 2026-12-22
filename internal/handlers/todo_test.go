@@ -372,7 +372,7 @@ func TestTodoHandler_DeleteTodo(t *testing.T) {
 	}
 }
 
-func TestTodoHandler_ToggleCompleted(t *testing.T) {
+func TestTodoHandler_ToggleDone(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	type testCase struct {
@@ -413,6 +413,25 @@ func TestTodoHandler_ToggleCompleted(t *testing.T) {
 			},
 			expectedStatus: http.StatusNotFound,
 			expectedBody:   `{"error": "task is not found or does not belongs to you"}`,
+		},
+		{
+			name: "Invalid ID parameter",
+			setupContext: func(c *gin.Context) {
+				c.Set("userID", 1)
+				c.Params = []gin.Param{{Key: "id", Value: "invalid"}}
+			},
+			mockBehavior:   func(t *testing.T, m *mockTodoService) {},
+			expectedStatus: http.StatusBadRequest,
+			expectedBody:   `{"error": "invalid id parameter"}`,
+		},
+		{
+			name: "Missing userID in context",
+			setupContext: func(c *gin.Context) {
+				c.Params = []gin.Param{{Key: "id", Value: "42"}}
+			},
+			mockBehavior:   func(t *testing.T, m *mockTodoService) {},
+			expectedStatus: http.StatusInternalServerError,
+			expectedBody:   `{"error": "internal server error"}`,
 		},
 	}
 
@@ -501,6 +520,25 @@ func TestTodoHandler_UpdateTodoTitle(t *testing.T) {
 			},
 			expectedStatus: http.StatusNotFound,
 			expectedBody:   `{"error": "task is not found or does not belongs to you"}`,
+		},
+		{
+			name: "Invalid ID parameter",
+			setupContext: func(c *gin.Context) {
+				c.Set("userID", 1)
+				c.Params = []gin.Param{{Key: "id", Value: "invalid"}}
+			},
+			mockBehavior:   func(t *testing.T, m *mockTodoService) {},
+			expectedStatus: http.StatusBadRequest,
+			expectedBody:   `{"error": "invalid id parameter"}`,
+		},
+		{
+			name: "Missing userID in context",
+			setupContext: func(c *gin.Context) {
+				c.Params = []gin.Param{{Key: "id", Value: "42"}}
+			},
+			mockBehavior:   func(t *testing.T, m *mockTodoService) {},
+			expectedStatus: http.StatusInternalServerError,
+			expectedBody:   `{"error": "internal server error"}`,
 		},
 	}
 
