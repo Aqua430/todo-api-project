@@ -1,7 +1,9 @@
 package config
 
 import (
+	"errors"
 	"log"
+	"os"
 	"sync"
 
 	"github.com/ilyakaznacheev/cleanenv"
@@ -37,6 +39,9 @@ func MustLoad() *Config {
 		cfg = &Config{}
 
 		if err := cleanenv.ReadConfig(".env", cfg); err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				log.Fatalf("Failed to read config: %v", err)
+			}
 			if err := cleanenv.ReadEnv(cfg); err != nil {
 				log.Fatalf("Failed to read config: %v", err)
 			}
